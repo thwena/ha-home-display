@@ -1,0 +1,50 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    "api", Path(__file__).parent.parent / "custom_components/home_display/api.py"
+)
+api = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(api)
+
+
+class MockResponse:
+    status = 200
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    async def json(self):
+        return {"layout": "clock", "locked": True}
+
+
+class MockSession:
+    def request(self, method, url, **options):
+        self.last = (method, url, options)
+        return self.response
+
+
+class ClientTest(unittest.IsolatedAsyncioTestCase):
+    async def test_success_denial_disconnect_recovery(self):
+        session = MockSession()
+        client = api.Client(session, "https://display.example.invalid/", "some-token")
+        response = session.response = MockResponse()
+        self.assertTrue((await client.status())["locked"])
+        self.assertFalse(session.last[2]["allow_redirects"])
+        response.status = 403
+        with self.assertRaises(api.AuthenticationError):
+            await client.action("lock")
+        response.status = 503
+        with self.assertRaises(api.DisplayError):
+            await client.status()
+        response.status = 200
+        self.assertEqual((await client.status())["layout"], "clock")
+
+    def test_insecure_or_credentialled_url_rejected(self):
+        for value in ("http://display.example.invalid", "https://user:pass@example.invalid"):
+            with self.assertRaises(ValueError):
+                api.validate_url(value)

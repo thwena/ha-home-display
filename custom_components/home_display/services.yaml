@@ -1,0 +1,35 @@
+control:
+  name: Control Home Display
+  description: Change the layout, mode, diagnostics or privacy lock.
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: home_display
+    action:
+      required: true
+      selector:
+        select:
+          options: [select, pin, auto, diagnostics, lock]
+    layout:
+      selector:
+        text:
+    trigger:
+      selector:
+        text:
+    mode:
+      selector:
+        select:
+          options: [event, manual, emergency]
+    duration:
+      selector:
+        number:
+          min: 1
+          max: 86400
+          unit_of_measurement: s
+    priority:
+      selector:
+        number:
+          min: 0
+          max: 100
