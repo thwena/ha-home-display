@@ -1,0 +1,50 @@
+"""Async client for the Home Display v1 API."""
+import asyncio
+from urllib.parse import urlsplit
+
+
+class DisplayError(Exception):
+    pass
+
+
+class AuthenticationError(DisplayError):
+    pass
+
+
+def validate_url(url):
+    parts = urlsplit(url)
+    if (parts.scheme != "https" or not parts.hostname or "@" in parts.netloc
+            or parts.path not in {"", "/"} or parts.query or parts.fragment):
+        raise ValueError("Use the HTTPS origin of the display")
+    return url.rstrip("/")
+
+
+class Client:
+    def __init__(self, session, url, token):
+        self.session = session
+        self.url = validate_url(url)
+        self.headers = {"Authorization": f"Bearer {token}"}
+
+    async def request(self, method, path, **kwargs):
+        try:
+            async with asyncio.timeout(5):
+                async with self.session.request(method, f"{self.url}/v1/{path}", headers=self.headers,
+                                                allow_redirects=False, **kwargs) as response:
+                    if response.status in {401, 403}:
+                        raise AuthenticationError("Home Display denied access")
+                    if response.status != 200:
+                        raise DisplayError(f"Home Display returned HTTP {response.status}")
+                    data = await response.json()
+        except DisplayError:
+            raise
+        except (OSError, ValueError, TimeoutError) as error:
+            raise DisplayError("Home Display request failed") from error
+        if not isinstance(data, dict) or "layout" not in data or "locked" not in data:
+            raise DisplayError("Home Display returned invalid status")
+        return data
+
+    async def status(self):
+        return await self.request("GET", "status")
+
+    async def action(self, action, **options):
+        return await self.request("POST", "actions", json={"action": action, **options})
