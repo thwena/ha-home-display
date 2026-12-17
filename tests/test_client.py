@@ -48,3 +48,16 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
         for value in ("http://display.example.invalid", "https://user:pass@example.invalid"):
             with self.assertRaises(ValueError):
                 api.validate_url(value)
+
+
+class CapabilityTest(unittest.TestCase):
+    def test_advertised_actions_are_instance_specific(self):
+        from pathlib import Path
+        import runpy
+
+        path = Path(__file__).parents[1] / "custom_components/home_display/capabilities.py"
+        supported = runpy.run_path(str(path))["supported_actions"]
+        self.assertIn("lock", supported({}))
+        self.assertEqual(supported({"capabilities": {"actions": ["select", "countdown.start"]}}),
+                         {"select", "countdown.start"})
+        self.assertEqual(supported({"capabilities": {"actions": []}}), set())

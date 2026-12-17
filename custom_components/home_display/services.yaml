@@ -9,9 +9,28 @@ control:
           integration: home_display
     action:
       required: true
+      description: Action advertised by the selected display's capabilities sensor.
       selector:
-        select:
-          options: [select, pin, auto, diagnostics, lock]
+        text:
+    target:
+      selector:
+        text:
+    seconds:
+      selector:
+        number:
+          min: 1
+          max: 86400
+          unit_of_measurement: s
+    expires:
+      selector:
+        number:
+          min: 1
+          max: 86400
+          unit_of_measurement: s
+    text:
+      selector:
+        text:
+          multiline: true
     layout:
       selector:
         text:

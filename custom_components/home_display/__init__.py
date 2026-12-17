@@ -9,6 +9,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Client, DisplayError
+from .capabilities import supported_actions
 
 DOMAIN = "home_display"
 PLATFORMS = ["sensor", "binary_sensor"]
@@ -37,6 +38,8 @@ async def async_setup_entry(hass, entry):
         if target is None:
             raise HomeAssistantError("Unknown Home Display entry")
         action = data.pop("action")
+        if action not in supported_actions(target.data or {}):
+            raise HomeAssistantError("The selected display does not support this action")
         try:
             result = await target.client.action(action, **data)
         except (DisplayError, aiohttp.ClientError) as error:
@@ -46,7 +49,11 @@ async def async_setup_entry(hass, entry):
     if not hass.services.has_service(DOMAIN, "control"):
         hass.services.async_register(DOMAIN, "control", control, schema=vol.Schema({
             vol.Required("entry_id"): str,
-            vol.Required("action"): vol.In(["select", "pin", "auto", "diagnostics", "lock"]),
+            vol.Required("action"): str,
+            vol.Optional("target"): str,
+            vol.Optional("seconds"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
+            vol.Optional("expires"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
+            vol.Optional("text"): vol.All(str, vol.Length(max=4096)),
             vol.Optional("layout"): str,
             vol.Optional("trigger"): str,
             vol.Optional("mode"): vol.In(["event", "manual", "emergency"]),

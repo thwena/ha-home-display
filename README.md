@@ -34,3 +34,21 @@ The integration does not expose an unlock action.
 Run `python3 -m unittest discover -s tests -v` for the isolated client test.
 The Home Assistant config flow and entity lifecycle require testing in a
 Home Assistant test instance.
+
+Newer Home Display instances advertise per-device actions, layouts, widget IDs
+and module status through the capabilities sensor. The control service rejects
+actions the selected instance does not advertise. The action field accepts
+the advertised action string.
+
+```yaml
+action: home_display.control
+data:
+  entry_id: DISPLAY_CONFIG_ENTRY_ID
+  action: countdown.start
+  target: main-timer
+  seconds: 300
+```
+
+Use `announcement.show` with `target`, `text` and optional `expires` in seconds.
+Use `blank` and `restore` for the output. The screen continues running locally
+when Home Assistant is offline.

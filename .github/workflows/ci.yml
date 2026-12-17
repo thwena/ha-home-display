@@ -4,7 +4,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the event revision
+        run: |
+          curl -fsSL --retry 3 "https://github.com/${GITHUB_REPOSITORY}/archive/${GITHUB_SHA}.tar.gz" -o /tmp/home-display-source.tar.gz
+          tar -xzf /tmp/home-display-source.tar.gz --strip-components=1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
