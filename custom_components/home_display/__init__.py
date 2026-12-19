@@ -1,11 +1,14 @@
 """Coordinate display state and expose validated automation actions."""
+import asyncio
 from datetime import timedelta
+import logging
 
 import aiohttp
 import voluptuous as vol
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Client, DisplayError
@@ -13,6 +16,37 @@ from .capabilities import supported_actions
 
 DOMAIN = "home_display"
 PLATFORMS = ["sensor", "binary_sensor"]
+_LOGGER = logging.getLogger(__name__)
+
+
+def start_publisher(hass, entry, client, entity_ids):
+    lock = asyncio.Lock()
+    failed = False
+
+    async def publish(_now=None):
+        nonlocal failed
+        if lock.locked():
+            return
+        async with lock:
+            states = {}
+            for entity_id in entity_ids:
+                current = hass.states.get(entity_id)
+                states[entity_id] = current.state if current else "unavailable"
+            try:
+                await client.publish(states)
+            except (DisplayError, aiohttp.ClientError):
+                if not failed:
+                    _LOGGER.warning("Could not publish entity states to Home Display")
+                failed = True
+            else:
+                failed = False
+
+    entry.async_on_unload(async_track_time_interval(hass, publish, timedelta(seconds=15)))
+    entry.async_create_background_task(hass, publish(), "Home Display initial entity state")
+
+
+async def reload_entry(hass, entry):
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 class Coordinator(DataUpdateCoordinator):
@@ -24,11 +58,20 @@ class Coordinator(DataUpdateCoordinator):
 
 
 async def async_setup_entry(hass, entry):
-    import logging
+    settings = {**entry.data, **entry.options}
+    entry.async_on_unload(entry.add_update_listener(reload_entry))
+    session = async_get_clientsession(hass)
+    if settings.get("control_enabled", True):
+        await setup_control(hass, entry, Client(session, settings["url"], settings["token"]))
+    if settings.get("publish_enabled", False):
+        start_publisher(hass, entry, Client(session, settings["url"], settings["publish_token"]), settings["entities"])
+    return True
 
-    coordinator = Coordinator(hass, logging.getLogger(__name__), name=DOMAIN,
-                              config_entry=entry, update_interval=timedelta(seconds=5))
-    coordinator.client = Client(async_get_clientsession(hass), entry.data["url"], entry.data["token"])
+
+async def setup_control(hass, entry, client):
+    coordinator = Coordinator(hass, _LOGGER, name=DOMAIN, config_entry=entry,
+                              update_interval=timedelta(seconds=5))
+    coordinator.client = client
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
@@ -65,6 +108,8 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
+    if entry.entry_id not in hass.data.get(DOMAIN, {}):
+        return True
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     hass.data[DOMAIN].pop(entry.entry_id)

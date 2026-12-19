@@ -52,3 +52,16 @@ data:
 Use `announcement.show` with `target`, `text` and optional `expires` in seconds.
 Use `blank` and `restore` for the output. The screen continues running locally
 when Home Assistant is offline.
+
+## Publish Home Assistant entities
+
+Select **Publish selected entity states** when setting up a display or from the
+integration's options. Enable **Display control and status** independently. Use
+an `entity_status` token from the display for publishing and select up to 100
+entities. Home Assistant sends their raw state values every 15 seconds, without
+attributes. Home Display accepts updates only for IDs assigned to its HA entity
+status widgets, and shows `unavailable` after a minute without updates.
+
+Match the widget's entity ID to the selected HA entity, for example
+`cover.garage_door` or `lock.front_door`. No HA token is needed on Home Display.
+Existing integration entries retain their original control behavior.
