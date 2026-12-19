@@ -25,7 +25,7 @@ class Client:
         self.url = validate_url(url)
         self.headers = {"Authorization": f"Bearer {token}"}
 
-    async def request(self, method, path, **kwargs):
+    async def request(self, method, path, *, expect_status=True, **kwargs):
         try:
             async with asyncio.timeout(5):
                 async with self.session.request(method, f"{self.url}/v1/{path}", headers=self.headers,
@@ -39,7 +39,7 @@ class Client:
             raise
         except (OSError, ValueError, TimeoutError) as error:
             raise DisplayError("Home Display request failed") from error
-        if not isinstance(data, dict) or "layout" not in data or "locked" not in data:
+        if not isinstance(data, dict) or (expect_status and ("layout" not in data or "locked" not in data)):
             raise DisplayError("Home Display returned invalid status")
         return data
 
@@ -48,3 +48,9 @@ class Client:
 
     async def action(self, action, **options):
         return await self.request("POST", "actions", json={"action": action, **options})
+
+    async def entity_targets(self):
+        return await self.request("GET", "entity-status", expect_status=False)
+
+    async def publish(self, states):
+        return await self.request("PUT", "entity-status", expect_status=False, json={"states": states})

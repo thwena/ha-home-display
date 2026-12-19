@@ -1,7 +1,50 @@
 {
   "config": {
-    "step": {"user": {"title": "Connect to Home Display", "data": {"url": "HTTPS origin", "token": "API token"}}},
-    "error": {"cannot_connect": "Could not reach Home Display", "invalid_auth": "Access denied", "invalid_url": "Enter the HTTPS origin"},
-    "abort": {"already_configured": "This display is already configured"}
+    "step": {
+      "user": {
+        "title": "Connect to Home Display",
+        "data": {
+          "url": "HTTPS origin",
+          "control_enabled": "Enable display control and status",
+          "token": "Control API token",
+          "publish_enabled": "Publish selected entity states",
+          "publish_token": "Entity Status token",
+          "entities": "Entities to publish"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Home Display",
+      "invalid_auth": "Access denied",
+      "invalid_url": "Enter the HTTPS origin",
+      "choose_features": "Enable display control, entity publishing, or both",
+      "token_required": "Enter a token for the enabled feature",
+      "entity_count": "Select between 1 and 100 entities"
+    },
+    "abort": {
+      "already_configured": "This display is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Display features",
+        "data": {
+          "control_enabled": "Enable display control and status",
+          "token": "Control API token",
+          "publish_enabled": "Publish selected entity states",
+          "publish_token": "Entity Status token",
+          "entities": "Entities to publish"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Home Display",
+      "invalid_auth": "Access denied",
+      "invalid_url": "Enter the HTTPS origin",
+      "choose_features": "Enable display control, entity publishing, or both",
+      "token_required": "Enter a token for the enabled feature",
+      "entity_count": "Select between 1 and 100 entities"
+    }
   }
 }
