@@ -64,6 +64,6 @@ run_sequence:
           integration: home_display
     steps:
       required: true
-      description: Ordered action dictionaries. A wait step takes seconds.
+      description: "Ordered action dictionaries. Use action: wait and seconds: 60 for a one-minute wait."
       selector:
         object:

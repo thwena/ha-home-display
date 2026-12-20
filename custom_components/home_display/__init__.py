@@ -1,14 +1,14 @@
 """Coordinate display state and expose validated automation actions."""
-import asyncio
 from datetime import timedelta
 import logging
 
 import aiohttp
 import voluptuous as vol
 
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Client, DisplayError
@@ -38,15 +38,35 @@ WAIT_STEP = vol.Schema({
 })
 
 
-def start_publisher(hass, entry, client, entity_ids):
-    lock = asyncio.Lock()
-    failed = False
+def validate_sequence(steps, supported):
+    validated = []
+    for index, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            raise HomeAssistantError(f"Sequence step {index}: expected an action dictionary")
+        action = step.get("action")
+        if action == "wait" and "time" in step:
+            raise HomeAssistantError(
+                f"Sequence step {index}: wait takes seconds, so replace 'time' with 'seconds'"
+            )
+        try:
+            schema = WAIT_STEP if action == "wait" else SEQUENCE_ACTION
+            validated.append(schema(step))
+        except vol.Invalid as error:
+            raise HomeAssistantError(f"Sequence step {index}: {error}") from None
+        if action != "wait" and action not in supported:
+            raise HomeAssistantError(f"Sequence step {index}: selected display does not support this action")
+    return validated
 
-    async def publish(_now=None):
-        nonlocal failed
-        if lock.locked():
-            return
-        async with lock:
+
+def start_publisher(hass, entry, client, entity_ids):
+    failed = False
+    pending = False
+    task = None
+
+    async def publish():
+        nonlocal failed, pending
+        while pending:
+            pending = False
             states = {}
             for entity_id in entity_ids:
                 current = hass.states.get(entity_id)
@@ -60,8 +80,22 @@ def start_publisher(hass, entry, client, entity_ids):
             else:
                 failed = False
 
-    entry.async_on_unload(async_track_time_interval(hass, publish, timedelta(seconds=15)))
-    entry.async_create_background_task(hass, publish(), "Home Display initial entity state")
+    @callback
+    def request_publish(_event=None):
+        nonlocal pending, task
+        pending = True
+        if task is None or task.done():
+            task = entry.async_create_background_task(hass, publish(), "Publish Home Display entity states")
+
+    @callback
+    def state_changed(event):
+        old_state, new_state = event.data["old_state"], event.data["new_state"]
+        if old_state is None or new_state is None or old_state.state != new_state.state:
+            request_publish()
+
+    entry.async_on_unload(async_track_state_change_event(hass, entity_ids, state_changed))
+    entry.async_on_unload(async_track_time_interval(hass, request_publish, timedelta(seconds=15)))
+    request_publish()
 
 
 async def reload_entry(hass, entry):
@@ -114,10 +148,11 @@ async def setup_control(hass, entry, client):
 
     async def run_sequence(call):
         target = selected_display(call.data["entry_id"])
-        steps = call.data["steps"]
-        supported = supported_actions(target.data or {})
-        if any(step["action"] != "wait" and step["action"] not in supported for step in steps):
-            raise HomeAssistantError("The selected display does not support an action in this sequence")
+        try:
+            steps = validate_sequence(call.data["steps"], supported_actions(target.data or {}))
+        except HomeAssistantError as error:
+            _LOGGER.warning("Home Display sequence rejected before sending: %s", error)
+            raise
         try:
             await target.client.sequence(steps)
         except (DisplayError, aiohttp.ClientError) as error:
@@ -130,9 +165,7 @@ async def setup_control(hass, entry, client):
         }))
         hass.services.async_register(DOMAIN, "run_sequence", run_sequence, schema=vol.Schema({
             vol.Required("entry_id"): str,
-            vol.Required("steps"): vol.All(
-                [vol.Any(WAIT_STEP, SEQUENCE_ACTION)], vol.Length(min=1, max=8)
-            ),
+            vol.Required("steps"): vol.All(list, vol.Length(min=1, max=8)),
         }))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
