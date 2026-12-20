@@ -52,3 +52,18 @@ control:
         number:
           min: 0
           max: 100
+
+run_sequence:
+  name: Run Home Display action sequence
+  description: Queue up to eight display actions with optional waits.
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: home_display
+    steps:
+      required: true
+      description: Ordered action dictionaries. A wait step takes seconds.
+      selector:
+        object:

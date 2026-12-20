@@ -17,6 +17,25 @@ from .capabilities import supported_actions
 DOMAIN = "home_display"
 PLATFORMS = ["sensor", "binary_sensor"]
 _LOGGER = logging.getLogger(__name__)
+ACTION_FIELDS = {
+    vol.Required("action"): str,
+    vol.Optional("target"): str,
+    vol.Optional("seconds"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
+    vol.Optional("expires"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
+    vol.Optional("text"): vol.All(str, vol.Length(max=4096)),
+    vol.Optional("layout"): str,
+    vol.Optional("trigger"): str,
+    vol.Optional("mode"): vol.In(["event", "manual", "emergency"]),
+    vol.Optional("duration"): vol.All(int, vol.Range(min=1, max=86400)),
+    vol.Optional("priority"): vol.All(int, vol.Range(min=0, max=100)),
+}
+SEQUENCE_ACTION = vol.Schema({
+    **ACTION_FIELDS, vol.Required("action"): vol.All(str, vol.NotIn(["wait"])),
+})
+WAIT_STEP = vol.Schema({
+    vol.Required("action"): "wait",
+    vol.Required("seconds"): vol.All(vol.Coerce(float), vol.Range(min=.001, max=86400)),
+})
 
 
 def start_publisher(hass, entry, client, entity_ids):
@@ -75,11 +94,15 @@ async def setup_control(hass, entry, client):
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
-    async def control(call):
-        data = dict(call.data)
-        target = hass.data[DOMAIN].get(data.pop("entry_id"))
+    def selected_display(entry_id):
+        target = hass.data[DOMAIN].get(entry_id)
         if target is None:
             raise HomeAssistantError("Unknown Home Display entry")
+        return target
+
+    async def control(call):
+        data = dict(call.data)
+        target = selected_display(data.pop("entry_id"))
         action = data.pop("action")
         if action not in supported_actions(target.data or {}):
             raise HomeAssistantError("The selected display does not support this action")
@@ -89,19 +112,27 @@ async def setup_control(hass, entry, client):
             raise HomeAssistantError(str(error)) from error
         target.async_set_updated_data(result)
 
+    async def run_sequence(call):
+        target = selected_display(call.data["entry_id"])
+        steps = call.data["steps"]
+        supported = supported_actions(target.data or {})
+        if any(step["action"] != "wait" and step["action"] not in supported for step in steps):
+            raise HomeAssistantError("The selected display does not support an action in this sequence")
+        try:
+            await target.client.sequence(steps)
+        except (DisplayError, aiohttp.ClientError) as error:
+            raise HomeAssistantError(str(error)) from error
+
     if not hass.services.has_service(DOMAIN, "control"):
         hass.services.async_register(DOMAIN, "control", control, schema=vol.Schema({
             vol.Required("entry_id"): str,
-            vol.Required("action"): str,
-            vol.Optional("target"): str,
-            vol.Optional("seconds"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
-            vol.Optional("expires"): vol.All(vol.Coerce(float), vol.Range(min=1, max=86400)),
-            vol.Optional("text"): vol.All(str, vol.Length(max=4096)),
-            vol.Optional("layout"): str,
-            vol.Optional("trigger"): str,
-            vol.Optional("mode"): vol.In(["event", "manual", "emergency"]),
-            vol.Optional("duration"): vol.All(int, vol.Range(min=1, max=86400)),
-            vol.Optional("priority"): vol.All(int, vol.Range(min=0, max=100)),
+            **ACTION_FIELDS,
+        }))
+        hass.services.async_register(DOMAIN, "run_sequence", run_sequence, schema=vol.Schema({
+            vol.Required("entry_id"): str,
+            vol.Required("steps"): vol.All(
+                [vol.Any(WAIT_STEP, SEQUENCE_ACTION)], vol.Length(min=1, max=8)
+            ),
         }))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -115,4 +146,5 @@ async def async_unload_entry(hass, entry):
     hass.data[DOMAIN].pop(entry.entry_id)
     if not hass.data[DOMAIN]:
         hass.services.async_remove(DOMAIN, "control")
+        hass.services.async_remove(DOMAIN, "run_sequence")
     return True
