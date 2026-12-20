@@ -1,0 +1,36 @@
+name: Publish integration release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/home_display/manifest.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+concurrency:
+  group: home-display-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the manifest version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version="$(gh api "repos/$GITHUB_REPOSITORY/contents/custom_components/home_display/manifest.json?ref=$GITHUB_SHA" --jq .content |
+            base64 --decode |
+            jq -er '.version | select(type == "string" and test("^[0-9]+[.][0-9]+[.][0-9]+$"))')"
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Home Display $version" --generate-notes
