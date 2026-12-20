@@ -65,3 +65,22 @@ status widgets, and shows `unavailable` after a minute without updates.
 Match the widget's entity ID to the selected HA entity, for example
 `cover.garage_door` or `lock.front_door`. No HA token is needed on Home Display.
 Existing integration entries retain their original control behavior.
+
+## Queue a sequence from Home Assistant
+
+Use `home_display.run_sequence` with an entry that has **Display control and
+status** enabled. The display handles the waits locally after it accepts the
+sequence, so the HA action returns without waiting for the camera to hide.
+
+```yaml
+action: home_display.run_sequence
+data:
+  entry_id: DISPLAY_CONFIG_ENTRY_ID
+  steps:
+    - action: camera.show
+      target: door-overlay
+    - action: wait
+      seconds: 10
+    - action: camera.hide
+      target: door-overlay
+```

@@ -44,6 +44,25 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
         response.status = 200
         self.assertEqual((await client.status())["layout"], "clock")
 
+    async def test_sequence_posts_ordered_steps_and_validates_acknowledgment(self):
+        class SequenceResponse(MockResponse):
+            async def json(self):
+                return {"accepted": True}
+
+        session = MockSession()
+        session.response = SequenceResponse()
+        client = api.Client(session, "https://display.example.invalid", "some-token")
+        steps = [{"action": "camera.show", "target": "overlay"},
+                 {"action": "wait", "seconds": 10},
+                 {"action": "camera.hide", "target": "overlay"}]
+        await client.sequence(steps)
+        self.assertEqual(session.last[:2], ("POST", "https://display.example.invalid/v1/actions/sequence"))
+        self.assertEqual(session.last[2]["json"], {"steps": steps})
+        self.assertFalse(session.last[2]["allow_redirects"])
+        session.response = MockResponse()
+        with self.assertRaises(api.DisplayError):
+            await client.sequence(steps)
+
     def test_insecure_or_credentialled_url_rejected(self):
         for value in ("http://display.example.invalid", "https://user:pass@example.invalid"):
             with self.assertRaises(ValueError):

@@ -54,3 +54,8 @@ class Client:
 
     async def publish(self, states):
         return await self.request("PUT", "entity-status", expect_status=False, json={"states": states})
+
+    async def sequence(self, steps):
+        result = await self.request("POST", "actions/sequence", expect_status=False, json={"steps": steps})
+        if result.get("accepted") is not True:
+            raise DisplayError("Home Display did not accept the action sequence")
