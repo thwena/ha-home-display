@@ -16,6 +16,10 @@ def feature_fields(values):
         vol.Optional("token", default=values.get("token", "")): selector.TextSelector(
             selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
         ),
+        vol.Required("unlock_enabled", default=values.get("unlock_enabled", False)): bool,
+        vol.Optional("unlock_token", default=values.get("unlock_token", "")): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
         vol.Required("publish_enabled", default=values.get("publish_enabled", False)): bool,
         vol.Optional("publish_token", default=values.get("publish_token", "")): selector.TextSelector(
             selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
@@ -29,6 +33,11 @@ def feature_fields(values):
 async def validate_features(hass, url, values):
     control = values.get("control_enabled", True)
     publish = values.get("publish_enabled", False)
+    if values.get("unlock_enabled", False):
+        if not control:
+            return {"unlock_enabled": "unlock_requires_control"}
+        if not values.get("unlock_token"):
+            return {"unlock_token": "token_required"}
     if not control and not publish:
         return {"base": "choose_features"}
     if control and not values.get("token"):

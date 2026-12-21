@@ -115,16 +115,21 @@ async def async_setup_entry(hass, entry):
     entry.async_on_unload(entry.add_update_listener(reload_entry))
     session = async_get_clientsession(hass)
     if settings.get("control_enabled", True):
-        await setup_control(hass, entry, Client(session, settings["url"], settings["token"]))
+        unlock_client = (
+            Client(session, settings["url"], settings["unlock_token"])
+            if settings.get("unlock_enabled", False) else None
+        )
+        await setup_control(hass, entry, Client(session, settings["url"], settings["token"]), unlock_client)
     if settings.get("publish_enabled", False):
         start_publisher(hass, entry, Client(session, settings["url"], settings["publish_token"]), settings["entities"])
     return True
 
 
-async def setup_control(hass, entry, client):
+async def setup_control(hass, entry, client, unlock_client=None):
     coordinator = Coordinator(hass, _LOGGER, name=DOMAIN, config_entry=entry,
                               update_interval=timedelta(seconds=5))
     coordinator.client = client
+    coordinator.unlock_client = unlock_client
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
@@ -167,6 +172,20 @@ async def setup_control(hass, entry, client):
             vol.Required("entry_id"): str,
             vol.Required("steps"): vol.All(list, vol.Length(min=1, max=8)),
         }))
+    if unlock_client and not hass.services.has_service(DOMAIN, "unlock"):
+        async def unlock(call):
+            target = selected_display(call.data["entry_id"])
+            if target.unlock_client is None:
+                raise HomeAssistantError("Remote unlock is disabled for the selected Home Display")
+            try:
+                await target.unlock_client.unlock()
+            except (DisplayError, aiohttp.ClientError) as error:
+                raise HomeAssistantError(str(error)) from error
+            await target.async_request_refresh()
+
+        hass.services.async_register(DOMAIN, "unlock", unlock, schema=vol.Schema({
+            vol.Required("entry_id"): str,
+        }))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -177,6 +196,9 @@ async def async_unload_entry(hass, entry):
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     hass.data[DOMAIN].pop(entry.entry_id)
+    if (hass.services.has_service(DOMAIN, "unlock")
+            and not any(target.unlock_client for target in hass.data[DOMAIN].values())):
+        hass.services.async_remove(DOMAIN, "unlock")
     if not hass.data[DOMAIN]:
         hass.services.async_remove(DOMAIN, "control")
         hass.services.async_remove(DOMAIN, "run_sequence")

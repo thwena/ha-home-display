@@ -67,3 +67,13 @@ run_sequence:
       description: "Ordered action dictionaries. Use action: wait and seconds: 60 for a one-minute wait."
       selector:
         object:
+
+unlock:
+  name: Unlock Home Display
+  description: Unlock the display using its separately configured unlock credential. Wake the display first if it is asleep.
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: home_display
