@@ -49,6 +49,11 @@ class Client:
     async def action(self, action, **options):
         return await self.request("POST", "actions", json={"action": action, **options})
 
+    async def unlock(self):
+        result = await self.request("POST", "unlock", expect_status=False)
+        if result.get("locked") is not False:
+            raise DisplayError("Home Display did not confirm unlock")
+
     async def entity_targets(self):
         return await self.request("GET", "entity-status", expect_status=False)
 

@@ -63,6 +63,22 @@ class ClientTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(api.DisplayError):
             await client.sequence(steps)
 
+    async def test_unlock_uses_dedicated_endpoint_and_requires_confirmation(self):
+        class UnlockResponse(MockResponse):
+            async def json(self):
+                return {"locked": False}
+
+        session = MockSession()
+        session.response = UnlockResponse()
+        client = api.Client(session, "https://display.example.invalid", "unlock-token")
+        await client.unlock()
+        self.assertEqual(session.last[:2], ("POST", "https://display.example.invalid/v1/unlock"))
+        self.assertEqual(session.last[2]["headers"]["Authorization"], "Bearer unlock-token")
+        self.assertFalse(session.last[2]["allow_redirects"])
+        session.response = MockResponse()
+        with self.assertRaisesRegex(api.DisplayError, "did not confirm unlock"):
+            await client.unlock()
+
     def test_insecure_or_credentialled_url_rejected(self):
         for value in ("http://display.example.invalid", "https://user:pass@example.invalid"):
             with self.assertRaises(ValueError):

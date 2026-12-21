@@ -7,6 +7,8 @@
           "url": "HTTPS origin",
           "control_enabled": "Enable display control and status",
           "token": "Control API token",
+          "unlock_enabled": "Allow Home Assistant to unlock this display",
+          "unlock_token": "Dedicated display unlock token",
           "publish_enabled": "Publish selected entity states",
           "publish_token": "Entity Status token",
           "entities": "Entities to publish"
@@ -18,6 +20,7 @@
       "invalid_auth": "Access denied",
       "invalid_url": "Enter the HTTPS origin",
       "choose_features": "Enable display control, entity publishing, or both",
+      "unlock_requires_control": "Enable display control to use remote unlock",
       "token_required": "Enter a token for the enabled feature",
       "entity_count": "Select between 1 and 100 entities"
     },
@@ -32,6 +35,8 @@
         "data": {
           "control_enabled": "Enable display control and status",
           "token": "Control API token",
+          "unlock_enabled": "Allow Home Assistant to unlock this display",
+          "unlock_token": "Dedicated display unlock token",
           "publish_enabled": "Publish selected entity states",
           "publish_token": "Entity Status token",
           "entities": "Entities to publish"
@@ -43,6 +48,7 @@
       "invalid_auth": "Access denied",
       "invalid_url": "Enter the HTTPS origin",
       "choose_features": "Enable display control, entity publishing, or both",
+      "unlock_requires_control": "Enable display control to use remote unlock",
       "token_required": "Enter a token for the enabled feature",
       "entity_count": "Select between 1 and 100 entities"
     }

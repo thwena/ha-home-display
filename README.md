@@ -84,3 +84,16 @@ data:
     - action: camera.hide
       target: door-overlay
 ```
+
+### Optional remote unlock
+
+Enable remote unlock on Home Display and issue a dedicated `display_unlock`
+token for Home Assistant. In the integration options, enable **Allow Home
+Assistant to unlock this display** and enter that token in **Dedicated display
+unlock token**. Display control must also be enabled. The **Unlock Home Display**
+action (`home_display.unlock`) then accepts the configured display as its target.
+If the display is asleep, wake it first with `display.enable`.
+
+Unlock is disabled by default. Setup does not send an unlock request to test
+the credential. To disable access, turn off the option and revoke its token on
+Home Display.
