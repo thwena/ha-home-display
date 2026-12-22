@@ -97,3 +97,9 @@ If the display is asleep, wake it first with `display.enable`.
 Unlock is disabled by default. Setup does not send an unlock request to test
 the credential. To disable access, turn off the option and revoke its token on
 Home Display.
+
+
+For a Home Display **Weather** widget, select its `weather.*` entity under
+**Entities to publish**. The integration sends current condition and
+temperature when available. Older Home Display versions can still receive
+the regular entity states.

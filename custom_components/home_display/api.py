@@ -57,8 +57,11 @@ class Client:
     async def entity_targets(self):
         return await self.request("GET", "entity-status", expect_status=False)
 
-    async def publish(self, states):
-        return await self.request("PUT", "entity-status", expect_status=False, json={"states": states})
+    async def publish(self, states, temperatures=None):
+        body = {"states": states}
+        if temperatures:
+            body["temperatures"] = temperatures
+        return await self.request("PUT", "entity-status", expect_status=False, json=body)
 
     async def sequence(self, steps):
         result = await self.request("POST", "actions/sequence", expect_status=False, json={"steps": steps})

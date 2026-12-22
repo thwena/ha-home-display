@@ -68,11 +68,18 @@ def start_publisher(hass, entry, client, entity_ids):
         while pending:
             pending = False
             states = {}
+            temperatures = {}
             for entity_id in entity_ids:
                 current = hass.states.get(entity_id)
                 states[entity_id] = current.state if current else "unavailable"
+                if current and entity_id.startswith("weather."):
+                    temperature = current.attributes.get("temperature")
+                    unit = current.attributes.get("temperature_unit")
+                    if (type(temperature) in (int, float) and -1000 < temperature < 1000
+                            and unit in ("°C", "°F", "K")):
+                        temperatures[entity_id] = f"{temperature:g} {unit}"
             try:
-                await client.publish(states)
+                await client.publish(states, temperatures)
             except (DisplayError, aiohttp.ClientError):
                 if not failed:
                     _LOGGER.warning("Could not publish entity states to Home Display")
@@ -90,7 +97,11 @@ def start_publisher(hass, entry, client, entity_ids):
     @callback
     def state_changed(event):
         old_state, new_state = event.data["old_state"], event.data["new_state"]
-        if old_state is None or new_state is None or old_state.state != new_state.state:
+        if (old_state is None or new_state is None or old_state.state != new_state.state
+                or (new_state.entity_id.startswith("weather.") and any(
+                    old_state.attributes.get(key) != new_state.attributes.get(key)
+                    for key in ("temperature", "temperature_unit")
+                ))):
             request_publish()
 
     entry.async_on_unload(async_track_state_change_event(hass, entity_ids, state_changed))
