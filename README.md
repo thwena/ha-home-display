@@ -99,7 +99,9 @@ the credential. To disable access, turn off the option and revoke its token on
 Home Display.
 
 
-For a Home Display **Weather** widget, select its `weather.*` entity under
+For a Home Display **Current weather** or **Weather forecast** widget, select its `weather.*` entity under
 **Entities to publish**. The integration sends current condition and
 temperature when available. Older Home Display versions can still receive
-the regular entity states.
+the regular entity states. The publisher checks whether the display requests
+a forecast once a minute, then refreshes each requested provider's daily
+forecast every 15 minutes. The provider must support daily forecasts.
