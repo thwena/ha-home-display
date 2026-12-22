@@ -1,6 +1,7 @@
 """Coordinate display state and expose validated automation actions."""
 from datetime import timedelta
 import logging
+from time import monotonic
 
 import aiohttp
 import voluptuous as vol
@@ -10,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import Client, DisplayError
 from .capabilities import supported_actions
@@ -58,10 +60,36 @@ def validate_sequence(steps, supported):
     return validated
 
 
+def temperature_text(temperature, unit):
+    if type(temperature) in (int, float) and -1000 < temperature < 1000 and unit in ("°C", "°F", "K"):
+        return f"{temperature:g} {unit}"
+    return ""
+
+
+def forecast_days(response, entity_id, unit):
+    days = []
+    for item in response.get(entity_id, {}).get("forecast", ()):
+        timestamp = dt_util.parse_datetime(item.get("datetime", ""))
+        if timestamp is None:
+            continue
+        days.append({
+            "day": dt_util.as_local(timestamp).date().isoformat(),
+            "condition": item.get("condition") or "unknown",
+            "high": temperature_text(item.get("temperature"), unit),
+            "low": temperature_text(item.get("templow"), unit),
+        })
+        if len(days) == 5:
+            break
+    return days
+
+
 def start_publisher(hass, entry, client, entity_ids):
     failed = False
     pending = False
     task = None
+    forecast_task = None
+    forecasts = {}
+    forecast_expiry = {}
 
     async def publish():
         nonlocal failed, pending
@@ -73,13 +101,12 @@ def start_publisher(hass, entry, client, entity_ids):
                 current = hass.states.get(entity_id)
                 states[entity_id] = current.state if current else "unavailable"
                 if current and entity_id.startswith("weather."):
-                    temperature = current.attributes.get("temperature")
-                    unit = current.attributes.get("temperature_unit")
-                    if (type(temperature) in (int, float) and -1000 < temperature < 1000
-                            and unit in ("°C", "°F", "K")):
-                        temperatures[entity_id] = f"{temperature:g} {unit}"
+                    temperature = temperature_text(current.attributes.get("temperature"),
+                                                   current.attributes.get("temperature_unit"))
+                    if temperature:
+                        temperatures[entity_id] = temperature
             try:
-                await client.publish(states, temperatures)
+                await client.publish(states, temperatures, forecasts)
             except (DisplayError, aiohttp.ClientError):
                 if not failed:
                     _LOGGER.warning("Could not publish entity states to Home Display")
@@ -103,6 +130,49 @@ def start_publisher(hass, entry, client, entity_ids):
                     for key in ("temperature", "temperature_unit")
                 ))):
             request_publish()
+
+    async def refresh_forecasts():
+        try:
+            targets = await client.entity_targets()
+        except (DisplayError, aiohttp.ClientError):
+            return
+        active = weather_entities.intersection(targets.get("forecast_entities", ()))
+        changed = False
+        for entity_id in forecasts.keys() - active:
+            del forecasts[entity_id]
+            forecast_expiry.pop(entity_id, None)
+            changed = True
+        for entity_id in sorted(active):
+            if forecast_expiry.get(entity_id, 0) > monotonic():
+                continue
+            current = hass.states.get(entity_id)
+            unit = current.attributes.get("temperature_unit") if current else None
+            try:
+                response = await hass.services.async_call(
+                    "weather", "get_forecasts", {"entity_id": entity_id, "type": "daily"},
+                    blocking=True, return_response=True,
+                )
+                forecasts[entity_id] = forecast_days(response, entity_id, unit)
+            except (HomeAssistantError, ValueError, TypeError):
+                forecasts.pop(entity_id, None)
+                forecast_expiry[entity_id] = monotonic() + 60
+            else:
+                forecast_expiry[entity_id] = monotonic() + 900
+            changed = True
+        if changed:
+            request_publish()
+
+    @callback
+    def request_forecasts(_now=None):
+        nonlocal forecast_task
+        if forecast_task is None or forecast_task.done():
+            forecast_task = entry.async_create_background_task(hass, refresh_forecasts(),
+                                                                "Refresh Home Display forecasts")
+
+    weather_entities = {entity_id for entity_id in entity_ids if entity_id.startswith("weather.")}
+    if weather_entities:
+        entry.async_on_unload(async_track_time_interval(hass, request_forecasts, timedelta(minutes=1)))
+        request_forecasts()
 
     entry.async_on_unload(async_track_state_change_event(hass, entity_ids, state_changed))
     entry.async_on_unload(async_track_time_interval(hass, request_publish, timedelta(seconds=15)))
